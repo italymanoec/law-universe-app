@@ -110,9 +110,9 @@ body.uni #bWrong{display:none!important}
   .hud{left:12px;right:12px;max-width:none}
   .brand h1{font-size:18px}
   .brand span{font-size:11px}
-  .bar{flex-wrap:nowrap;gap:6px}
+  .bar{flex-wrap:wrap;gap:6px}
   .bar .btn{font-size:12.5px;padding:7px 9px;flex:none}
-  .sbox{flex:1 1 auto;min-width:0}
+  .sbox{flex:1 1 120px;min-width:120px}
   .search{flex:1 1 auto;min-width:0;display:block}
   .search input{width:100%}
   .sbox.has .search input{padding-right:62px}
@@ -2376,7 +2376,7 @@ function cleanPend(arr){ if(!Array.isArray(arr)) return [];
   return arr.filter(x=>x&&typeof x==='object'&&typeof x.pc==='string'&&LAWM[x.pc]&&Array.isArray(x.arts)&&typeof x.status==='string'&&x.status)
     .map(x=>({law:S_(x.law),pc:x.pc,arts:x.arts.filter(a=>typeof a==='string'&&/^\d+(-\d+)?$/.test(a)),status:x.status,passed:S_(x.passed),promulgated:S_(x.promulgated),effective:S_(x.effective),current_rule:S_(x.current_rule),new_rule:S_(x.new_rule),shown:S_(x.shown),sources:Array.isArray(x.sources)?x.sources.filter(t=>typeof t==='string'):[]})); }
 const META_OK={d:/^\d{4}-\d{2}-\d{2}$/,last:/^\d+(-\d+)?$/,cnt:/^\d+$/};
-function patchAge(){ if(!LAWPATCH||typeof LAWPATCH.checked!=='string') return null; const t=Date.parse(LAWPATCH.checked+'T00:00:00+08:00'); return isNaN(t)?null:Math.floor((Date.now()-t)/864e5); }
+function patchAge(){ if(!LAWPATCH) return null; const c=[S_(LAWPATCH.checked),S_(PMETA.checked)].sort().pop(); if(!c) return null; const t=Date.parse(c+'T00:00:00+08:00'); return isNaN(t)?null:Math.floor((Date.now()-t)/864e5); }
 function staleSync(){ const e=document.getElementById('staleW'); if(!e) return; const a=patchAge(); e.hidden=!(a!==null&&a>10); if(!e.hidden) e.textContent='⚠ 修法狀態已 '+a+' 天沒有查核（每週自動更新可能卡住了）'; syncHud(); }
 async function fetchPatch(){ try{ if(!window.claude||!window.claude.use){ patchState='none'; return; } const d=await window.claude.use('db'); if(!d){ patchState='none'; return; }
   const sn=await d.doc('lawpatch/current').get(); if(!sn.exists){ patchState='none'; return; } const P=sn.data(); if(!P||P.v!==1){ patchState='none'; return; } LAWPATCH=P; patchState='ok';
@@ -2426,9 +2426,9 @@ function renderLaw(){ const v=lawView, M=LAWM[v.pc], D=window.LAWDATA&&LAWDATA[v
       if(rc.qs.length){ const rq=rc.qs.slice().sort((a,b)=>((a.o?1:0)-(b.o?1:0))||(b.y-a.y)); h+='<div class="ph">相關題（'+rq.length+'，申論在前）</div><ul class="links rq">'+rq.slice(0,12).map(q=>'<li><button data-q="'+q.id+'">'+qSnip(q)+'</button></li>').join('')+'</ul>'; }
       if(rc.qs.length) h+='<div class="acts"><button class="btn" id="ldrill">刷引用本條的 '+rc.qs.length+' 題</button></div>';
       const own=lawOwner(v.pc); if(!rc.nodes.length&&!rc.qs.length&&own&&own!==SK) h+='<div class="acts"><button class="btn" id="lown">到「'+esc(SUBJ[own].name)+'」星球看相關考點</button></div>'; } }
-  const ck=(LAWPATCH&&S_(LAWPATCH.checked))||S_(PMETA.checked), age=patchAge();
+  const ck=[LAWPATCH?S_(LAWPATCH.checked):'',S_(PMETA.checked)].sort().pop(), age=patchAge();
   if(age!==null&&age>10) h+='<div class="pend bad"><b>修法狀態已 '+age+' 天沒有查核</b><br>每週一的自動更新可能卡住了：請到 Claude 桌面版「排程 →【每週一】法學宇宙法典更新 → Runs」查看。上面的修法與違憲備註可能已經過時。</div>';
-  h+='<div class="lawsrc">條文來源：全國法規資料庫（本法最後修正 '+esc(M.d)+'，資料擷取 '+esc((LAWPATCH&&S_(LAWPATCH.data_date))||S_(PMETA.data_date)||'2026-09-24')+(ck?'；修法狀態查核 '+esc(ck):'')+'）。修法備註另查立法院與總統府公報。'+(patchState==='none'?'<br>未連上共用資料庫，修法備註為內建版。':'')+'</div>';
+  h+='<div class="lawsrc">條文來源：全國法規資料庫（本法最後修正 '+esc(M.d)+'，資料擷取 '+esc([LAWPATCH?S_(LAWPATCH.data_date):'',S_(PMETA.data_date)].sort().pop()||'2026-09-24')+(ck?'；修法狀態查核 '+esc(ck):'')+'）。修法備註另查立法院與總統府公報。'+(patchState==='none'?'<br>未連上共用資料庫，修法備註為內建版。':'')+'</div>';
   panel.innerHTML=h; panel.classList.add('show'); syncHud();
   panel.querySelector('.x').onclick=closePanel;
   panel.querySelectorAll('[data-law]').forEach(b=>b.onclick=()=>{ const [pc,no]=b.dataset.law.split('|'); lawView=null; openLaw(pc,no); });
