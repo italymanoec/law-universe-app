@@ -97,6 +97,10 @@ body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at 
 .sbox{position:relative;display:flex;align-items:center}
 .sbox .hit{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-width:0;text-align:right;white-space:nowrap}
 .sbox .hit:empty{display:none}
+.qcore{all:unset;cursor:pointer;color:var(--holo);border-bottom:1px dotted var(--holo);font-size:12px}
+.links.lsr li button{display:block;text-align:left;white-space:normal}
+.lsr b{color:var(--holo);font-weight:600}
+.lsr span{display:block;font-size:12.5px;color:var(--muted);margin-top:3px;white-space:normal;line-height:1.6}
 .hit .qh{all:unset;cursor:pointer;color:var(--holo);border-bottom:1px dotted var(--holo);margin-left:4px}
 .sbox.has .search input{padding-right:84px}
 body.uni #bWrong{display:none!important}
@@ -445,12 +449,10 @@ body.nrOn{overflow:hidden}
   <div class="bar">
     <a class="btn" href="essay.html" style="text-decoration:none">申論×爭點×法條</a>
     <button class="btn uniBtn" id="bUni">切換科目</button>
-    <span class="sbox"><label class="search"><input id="q" type="search" placeholder="條號或關鍵字" autocomplete="off"></label><span class="hit" id="hit"></span></span>
+    <span class="sbox"><label class="search"><input id="q" type="search" placeholder="法名、條號或關鍵字" autocomplete="off"></label><span class="hit" id="hit"></span></span>
     <button class="btn" id="bQuiz">今日刷題 <span id="dueN"></span></button>
     <button class="btn" id="bWrong">錯題 <span id="wrongN"></span></button>
     <button class="btn" id="bL2" hidden>我的筆記</button>
-    <button class="btn" id="bCore">解題順序</button>
-    <a class="btn" id="bSix" href="https://claude.ai/artifact/JRr1hFwnjuS6zBiSmsckcd" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block">查小六法</a>
   </div>
   <div class="chips" id="chips"></div>
 </div>
@@ -467,6 +469,7 @@ body.nrOn{overflow:hidden}
 
 <script src="vendor/three.min.js"></script>
 <script src="law/_pend.js"></script>
+<script src="six/_idx.js" async></script>
 <script>
 (function(){
 const SUBJ={};
@@ -1783,9 +1786,10 @@ function neighborsOf(o){ return new Set(o.edges.map(e=>e.a===o?e.b:e.a)); }
 function qsOf(o){ return QB.filter(q=>q.node===o.id || (q.rel||[]).indexOf(o.id)>=0); }
 function select(o){ ensureQB(); mode='node'; session=null; sel=o; related=neighborsOf(o); flyTo(o); renderPanel(); lightEdges(); }
 function renderPanel(){
-  panel.classList.toggle('wide', mode==='q'||mode==='law');
+  panel.classList.toggle('wide', mode==='q'||mode==='law'||mode==='ls');
   { const e=mode==='q'&&session&&session.queue.length&&session.i<session.queue.length&&QB_BY[session.queue[session.i]]&&!QB_BY[session.queue[session.i]].o; panel.classList.toggle('ess',!!e); document.body.classList.toggle('pEss',!!e); if(e) essFsApply(); }
   if(mode==='law') return renderLaw();
+  if(mode==='ls') return renderLs();
   if(mode==='q') return renderQ();
   if(mode==='c') return renderConcept();
   if(mode==='n') return renderNum();
@@ -2240,7 +2244,9 @@ function renderQ(){
       const rel=[q.node].concat(q.rel||[]).filter(id=>nodes[id]);
       h+='<div class="ph">相關節點</div><ul class="links">'+rel.map(id=>{ const t=nodes[id]; return '<li><button data-id="'+id+'"><i style="color:'+t.color+'"></i>'+t.t+'<em>'+t.a+'</em></button></li>'; }).join('')+'</ul>';
       h+='<div class="acts stick"><button class="btn" id="nx">'+(s.i+1<s.queue.length?'下一題':'看本輪結果')+'</button></div>'; } }
+  if(!uniMode&&nodes.core) h+='<div class="meta" style="margin-top:14px"><button type="button" class="qcore" id="qcore">解題順序</button></div>';
   panel.innerHTML=h; panel.classList.add('show'); syncHud();
+  { const qc=panel.querySelector('#qcore'); if(qc) qc.onclick=()=>select(nodes.core); }
   panel.querySelector('.x').onclick=closePanel;
   panel.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answerQ(+b.dataset.k));
   { const ms=panel.querySelector('#msub'); if(ms) ms.onclick=()=>answerQ(-1); }   // 2026-10-31 複選題送出
@@ -2281,13 +2287,12 @@ window.addEventListener('keydown',e=>{
 });
 document.getElementById('bQuiz').onclick=()=>{ if(uniMode) return; if(!S._qbOK){ const k=SK; loadQB(k).then(()=>{ if(k!==SK||uniMode) return; qbReady(k); QB.length?startSession():startConcept(); },()=>{ if(k===SK){ qbErr=k; updateHud(); } }); return; } QB.length?startSession():startConcept(); };
 document.getElementById('bWrong').onclick=()=>{ if(uniMode) return; const w=wrongList(); if(w.length) startSession(w.map(q=>q.id)); };
-document.getElementById('bCore').onclick=()=>{ if(!uniMode) select(nodes.core); };
 document.getElementById('bUni').onclick=()=>{ uniMode?exitUni(SK):enterUni(); };
 
 const qEl=document.getElementById('q'), hitEl=document.getElementById('hit');
 let qHits=[];
 function qText(x){ return x.q+(x.o?x.o.join(''):'')+x.ex+(x.pts?x.pts.join(''):''); }
-let lawHit=null, lawT=null;
+let lawHit=null, lawT=null, lawOpen=null, lsT=null, lsRes=null;
 qEl.addEventListener('input',()=>{ const raw=qEl.value.trim(), q=raw.replace(/^第|條$/g,''); matches=new Set(); qHits=[];
   const art=raw?parseArt(raw):null; lawHit=(art&&art.pc)?art:null; let h='';
   if(lawHit){ const rc=lookupCites(lawHit.pc,lawHit.no); rc.nodes.forEach(o=>matches.add(o)); qHits=rc.qs; h='<button class="qh" type="button" data-law="1">'+esc(LAWM[lawHit.pc].s)+'§'+lawHit.no+'</button>'; }
@@ -2295,10 +2300,13 @@ qEl.addEventListener('input',()=>{ const raw=qEl.value.trim(), q=raw.replace(/^�
   else { if(q) list.forEach(o=>{ if((o.t+o.a+o.k).includes(q)) matches.add(o); });
     if(q.length>=2) qHits=QB.filter(x=>qText(x).includes(q));
     if(art&&art.need) h='加法名，如 民184'; else if(q) h=matches.size+' 點'+(qHits.length?'<button class="qh" type="button">'+qHits.length+' 題</button>':''); }
-  hitEl.parentNode.classList.toggle('has',!!raw); hitEl.innerHTML=h;
-  clearTimeout(lawT); if(lawHit){ const L=lawHit; lawT=setTimeout(()=>openLaw(L.pc,L.no),320); } else if(raw && mode==='law') closePanel(); });
-hitEl.addEventListener('click',e=>{ const b=e.target.closest('.qh'); if(!b) return; if(b.dataset.law && lawHit){ clearTimeout(lawT); qEl.blur(); openLaw(lawHit.pc,lawHit.no); } else if(qHits.length){ qEl.blur(); startSession(qHits.map(x=>x.id)); } });
-qEl.addEventListener('keydown',e=>{ if(e.key==='Enter' && lawHit){ clearTimeout(lawT); qEl.blur(); openLaw(lawHit.pc,lawHit.no); return; } if(e.key==='Enter'){ const qq=qEl.value.trim().replace(/^第|條$/g,''); const rk=o=>o.t.includes(qq)?0:o.a.includes(qq)?1:2;
+  lawOpen=(!lawHit&&art&&art.lawOnly&&art.lpc)?art.lpc:null;
+  if(lawOpen) h='<button class="qh" type="button" data-lopen="1">'+esc(LAWM[lawOpen].s)+' ›</button>'+(qHits.length?'<button class="qh" type="button">'+qHits.length+' 題</button>':'');
+  hitEl.parentNode.classList.toggle('has',!!raw); hitEl.innerHTML=h; hitPad();
+  clearTimeout(lsT); lsRes=null; if(!lawHit&&!lawOpen&&q.length>=2&&!(art&&art.need)) lsT=setTimeout(()=>lawSearch(q,raw),260); else if(mode==='ls') closePanel();
+  clearTimeout(lawT); if(lawHit){ const L=lawHit; lawT=setTimeout(()=>openLaw(L.pc,L.no,true),320); } else if(raw && mode==='law') closePanel(); });
+hitEl.addEventListener('click',e=>{ const b=e.target.closest('.qh'); if(!b) return; if(b.dataset.lopen && lawOpen){ qEl.blur(); openLaw(lawOpen,LAWM[lawOpen].first,true); } else if(b.dataset.ls && lsRes){ qEl.blur(); openLs(); } else if(b.dataset.law && lawHit){ clearTimeout(lawT); qEl.blur(); openLaw(lawHit.pc,lawHit.no,true); } else if(qHits.length){ qEl.blur(); startSession(qHits.map(x=>x.id)); } });
+qEl.addEventListener('keydown',e=>{ if(e.key==='Enter' && lawHit){ clearTimeout(lawT); qEl.blur(); openLaw(lawHit.pc,lawHit.no,true); return; } if(e.key==='Enter' && lawOpen){ qEl.blur(); openLaw(lawOpen,LAWM[lawOpen].first,true); return; } if(e.key==='Enter' && !matches.size && lsRes){ qEl.blur(); openLs(); return; } if(e.key==='Enter'){ const qq=qEl.value.trim().replace(/^第|條$/g,''); const rk=o=>o.t.includes(qq)?0:o.a.includes(qq)?1:2;
   const arr=[...matches].sort((a,b)=>(rk(a)-rk(b))||((a.type==='leaf'?0:1)-(b.type==='leaf'?0:1))); if(arr.length){ const i=arr.indexOf(sel); select(arr[(i+1)%arr.length]); } } });
 
 const LAWM={}; LAWMETA.forEach(m=>{ LAWM[m.id]=m; });
@@ -2320,18 +2328,56 @@ function ownLaw(pc){ return (SUBJ_LAWS[SK]||[]).indexOf(pc)>=0; }   // 1101 科�
 function lawOf(pre,def){ if(!pre) return def; for(let i=Math.max(0,pre.length-16);i<pre.length;i++){ const suf=pre.slice(i); if(ALIAS[suf]) return ALIAS[suf]; } return LAWISH.test(pre)?null:def; }
 function parseArt(raw){
   let t=raw.replace(/\s+/g,'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[－—–]/g,'-').replace(/^[§＃#]/,'');
-  if(ALIAS[t]) return {lawOnly:true};
+  { const lp=lawByName(t); if(lp) return {lawOnly:true,lpc:lp}; }
   const m=t.match(/^(.*?)第?§?(\d+)條?(?:(?:之|-)(\d+))?條?((?:第?[0-9一二三四五六七八九十IVXⅠ-Ⅻ]+[項款目])|[IVXⅠ-Ⅻ]+)*$/);
   if(!m) return null;
   const pre=m[1].replace(/[§第]+$/,'');
   let pc=null;
-  if(pre){ pc=ALIAS[pre]; if(!pc) return null; if(!ownLaw(pc)) return {other:pc}; }
+  if(pre){ pc=lawByName(pre); if(!pc) return null; }   // 2026-11-30 搜尋框直查全部法規：寫了法名就開，不再擋「非本科」
   else { pc=(SUBJ_LAWS[SK]||[])[0]; if(!pc) return {need:true}; }
   return {pc, no:m[2]+(m[3]?'-'+m[3]:'')};
 }
 const lawLoading={};
-function loadLaw(pc){ if(window.LAWDATA&&LAWDATA[pc]) return Promise.resolve(LAWDATA[pc]);
+/* 2026-11-30 搜尋框直查全部法規：內建以外的法規走 six/ 資料檔，用到哪一部才載哪一部 */
+let XMAP=null;
+function xInit(){ if(XMAP) return XMAP; const I=window.SIXIDX; if(!I||!Array.isArray(I.laws)) return null; const key={};
+  I.laws.forEach(r=>{ if(!ALIAS[r[1]]&&!key[r[1]]) key[r[1]]=r; });
+  I.laws.forEach(r=>{ (r[4]||[]).forEach(k=>{ if(!ALIAS[k]&&!key[k]) key[k]=r; }); });
+  return XMAP={key,list:I.laws,upd:String(I.upd||'')}; }
+function xReg(r){ if(!LAWM[r[0]]){ const ab=r[4]||[]; LAWM[r[0]]={id:r[0],n:r[1],s:(ab[0]&&r[1].length>6)?ab[0]:r[1],ab,d:r[7]||'',first:r[5],last:r[6],cnt:r[3],x:1,f:r[2]}; } return r[0]; }
+function lawByName(t){ if(!t) return null; if(ALIAS[t]) return ALIAS[t]; const X=xInit(); const r=X&&X.key[t]; return r?xReg(r):null; }
+function findLawNames(t,limit){ const out=[], sc=(n,ab)=>n===t||ab.indexOf(t)>=0?0:n.indexOf(t)===0?1:ab.some(a=>a.indexOf(t)===0)?2:n.indexOf(t)>0?3:-1;
+  LAWMETA.forEach(m=>{ const v=sc(m.n,m.ab); if(v>=0) out.push([v*100+Math.min(m.n.length,40),m.id,null]); });
+  const X=xInit(); if(X) X.list.forEach(r=>{ const v=sc(r[1],r[4]||[]); if(v>=0) out.push([v*100+50+Math.min(r[1].length,40),r[0],r]); });
+  out.sort((a,b)=>a[0]-b[0]); return out.slice(0,limit).map(x=>{ if(x[2]) xReg(x[2]); return LAWM[x[1]]; }); }
+function hitPad(){ const w=hitEl.offsetWidth; qEl.style.paddingRight=w?(w+14)+'px':''; }
+function lawTextHits(q,limit){ const out=[], D0=window.LAWDATA||{}, seen={}; let total=0, laws=0;
+  (SUBJ_LAWS[SK]||[]).concat(Object.keys(D0)).forEach(pc=>{ if(seen[pc]) return; seen[pc]=1; const D=D0[pc]; if(!D||!D._ix||!LAWM[pc]) return; laws++;
+    D.a.forEach(a=>{ const p=a[1].indexOf(q); if(p>=0){ total++; if(out.length<limit) out.push([pc,a[0],a[1],p]); } }); });
+  return {out,total,laws}; }
+async function lawSearch(q,raw){ try{ await Promise.all((SUBJ_LAWS[SK]||[]).map(pc=>loadLaw(pc).catch(()=>null))); }catch(e){}
+  if(qEl.value.trim()!==raw) return;
+  const R=lawTextHits(q,80); R.q=q; R.names=findLawNames(q,8); lsRes=R;
+  if(R.total||R.names.length){ const old=hitEl.querySelector('[data-ls]'); if(old) old.remove();
+    hitEl.insertAdjacentHTML('beforeend','<button class="qh" type="button" data-ls="1">'+(R.total?'條文 '+R.total:'法規 '+R.names.length)+'</button>'); hitPad(); }
+  if(mode==='ls') renderPanel(); }
+function openLs(){ mode='ls'; session=null; concept=null; sel=null; related=new Set(); lawView=null; lightEdges(); renderPanel(); panel.scrollTop=0; }
+function renderLs(){ const R=lsRes; if(!R){ closePanel(); return; } panel.style.setProperty('--gc','#5fe6ff');
+  const snip=r=>{ const t=r[2].replace(/\n/g,' '), s=Math.max(0,r[3]-18), e=Math.min(t.length,s+78), a=t.slice(s,e), i=a.indexOf(R.q); return (s?'…':'')+(i<0?esc(a):esc(a.slice(0,i))+'<b>'+esc(R.q)+'</b>'+esc(a.slice(i+R.q.length)))+(e<t.length?'…':''); };
+  let h='<button class="x" aria-label="關閉">×</button><div class="pg">條文搜尋</div><div class="pt">'+esc(R.q)+'</div>';
+  if(R.names.length) h+='<div class="ph">法規名稱（'+R.names.length+'）</div><div class="acts">'+R.names.map(m=>'<button class="btn" data-lo="'+m.id+'">'+esc(m.n)+'</button>').join('')+'</div>';
+  h+='<div class="ph">條文命中（'+R.total+(R.total>R.out.length?'，先列前 '+R.out.length+' 條':'')+'）</div>';
+  h+=R.out.length?'<ul class="links rq lsr">'+R.out.map(r=>'<li><button data-law="'+r[0]+'|'+r[1]+'">'+esc(LAWM[r[0]].s)+'§'+r[1]+'<span>'+snip(r)+'</span></button></li>').join('')+'</ul>':'<p class="pk">搜過的 '+R.laws+' 部法規裡沒有這個詞。</p>';
+  h+='<div class="lawsrc">這裡只搜本科法規和這次開過的法規（共 '+R.laws+' 部）。其他法規請直接打「法名＋條號」，例如 消保法19、勞基法84-1；只打法名會開那部法的第一條。</div>';
+  panel.innerHTML=h; panel.classList.add('show'); syncHud();
+  panel.querySelector('.x').onclick=closePanel;
+  panel.querySelectorAll('[data-law]').forEach(b=>b.onclick=()=>{ const [pc,no]=b.dataset.law.split('|'); openLaw(pc,no,true); });
+  panel.querySelectorAll('[data-lo]').forEach(b=>b.onclick=()=>{ const pc=b.dataset.lo; openLaw(pc,LAWM[pc].first,true); }); }
+function loadLaw(pc){ if(window.LAWDATA&&LAWDATA[pc]&&(LAWDATA[pc]._ix||!(LAWM[pc]&&LAWM[pc].x))) return Promise.resolve(LAWDATA[pc]);
   if(lawLoading[pc]) return lawLoading[pc];
+  if(LAWM[pc]&&LAWM[pc].x) return lawLoading[pc]=fetch('six/'+LAWM[pc].f+'.json').then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }).then(o=>{ window.LAWDATA=window.LAWDATA||{};
+      Object.keys(o).forEach(k=>{ if(LAWDATA[k]) return; const D=o[k]; D._ix={}; D.a.forEach((a,i)=>{ D._ix[a[0]]=i; }); LAWDATA[k]=D; }); if(!LAWDATA[pc]) throw new Error('empty'); return LAWDATA[pc]; })
+    .catch(e=>{ delete lawLoading[pc]; throw e; });
   return lawLoading[pc]=new Promise((ok,ng)=>{ const sc=document.createElement('script'); sc.src='law/'+pc+'.js'; sc.async=true;
     sc.onload=()=>{ const D=window.LAWDATA&&LAWDATA[pc]; if(!D){ delete lawLoading[pc]; ng(new Error('empty')); return; } D._ix={}; D.a.forEach((a,i)=>{ D._ix[a[0]]=i; }); try{ applyPatchTo(pc); }catch(e){} ok(D); };
     sc.onerror=()=>{ delete lawLoading[pc]; sc.remove(); ng(new Error('load')); }; document.head.appendChild(sc); }); }
@@ -2389,7 +2435,8 @@ async function fetchPatch(){ try{ if(!window.claude||!window.claude.use){ patchS
   staleSync();
   if(mode==='law'&&lawView) renderPanel(); }catch(e){ patchState='none'; if(mode==='law'&&lawView) renderPanel(); } }
 let lawView=null;
-async function openLaw(pc,no){ if(!ownLaw(pc)) return; if(lawView&&lawView.pc===pc&&lawView.no===no&&mode==='law'&&panel.classList.contains('show')&&!lawView.err) return;
+let lawFree=null;
+async function openLaw(pc,no,force){ if(force) lawFree=pc; if(!ownLaw(pc)&&lawFree!==pc) return; if(lawView&&lawView.pc===pc&&lawView.no===no&&mode==='law'&&panel.classList.contains('show')&&!lawView.err) return;
   mode='law'; session=null; concept=null; sel=null; related=new Set(); lawView={pc,no}; lightEdges(); renderPanel(); panel.scrollTop=0;
   try{ await loadLaw(pc); }catch(e){ if(lawView&&lawView.pc===pc) lawView.err=true; }
   if(lawView&&lawView.pc===pc&&lawView.no===no&&mode==='law') renderPanel(); }
@@ -2427,13 +2474,14 @@ function renderLaw(){ const v=lawView, M=LAWM[v.pc], D=window.LAWDATA&&LAWDATA[v
       if(rc.qs.length) h+='<div class="acts"><button class="btn" id="ldrill">刷引用本條的 '+rc.qs.length+' 題</button></div>';
       const own=lawOwner(v.pc); if(!rc.nodes.length&&!rc.qs.length&&own&&own!==SK) h+='<div class="acts"><button class="btn" id="lown">到「'+esc(SUBJ[own].name)+'」星球看相關考點</button></div>'; } }
   const ck=[LAWPATCH?S_(LAWPATCH.checked):'',S_(PMETA.checked)].sort().pop(), age=patchAge();
-  if(age!==null&&age>10) h+='<div class="pend bad"><b>修法狀態已 '+age+' 天沒有查核</b><br>每週一的自動更新可能卡住了：請到 Claude 桌面版「排程 →【每週一】法學宇宙法典更新 → Runs」查看。上面的修法與違憲備註可能已經過時。</div>';
+  if(!M.x&&age!==null&&age>10) h+='<div class="pend bad"><b>修法狀態已 '+age+' 天沒有查核</b><br>每週一的自動更新可能卡住了：請到 Claude 桌面版「排程 →【每週一】法學宇宙法典更新 → Runs」查看。上面的修法與違憲備註可能已經過時。</div>';
+  if(M.x){ if(D&&D.e) h+='<div class="pend mini">'+esc(D.e).replace(/\n/g,'<br>')+'</div>'; h+='<div class="lawsrc">條文來源：全國法規資料庫（本法最後修正 '+esc(M.d)+'，資料擷取 '+esc((XMAP&&XMAP.upd)||'')+'）。這部法不在題庫每週修法查核的範圍內，資料日之後有沒有修正這裡不會知道，請點 <a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode='+M.id+'" target="_blank" rel="noopener" style="color:var(--holo)">官方條文</a> 對照。</div>'; } else
   h+='<div class="lawsrc">條文來源：全國法規資料庫（本法最後修正 '+esc(M.d)+'，資料擷取 '+esc([LAWPATCH?S_(LAWPATCH.data_date):'',S_(PMETA.data_date)].sort().pop()||'2026-09-24')+(ck?'；修法狀態查核 '+esc(ck):'')+'）。修法備註另查立法院與總統府公報。'+(patchState==='none'?'<br>未連上共用資料庫，修法備註為內建版。':'')+'</div>';
   panel.innerHTML=h; panel.classList.add('show'); syncHud();
   panel.querySelector('.x').onclick=closePanel;
   panel.querySelectorAll('[data-law]').forEach(b=>b.onclick=()=>{ const [pc,no]=b.dataset.law.split('|'); lawView=null; openLaw(pc,no); });
   panel.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>startSession([b.dataset.q]));
-  panel.querySelectorAll('[data-go],[data-ga]').forEach(b=>b.onclick=()=>{ const no=b.dataset.go||b.dataset.ga; lawView=null; lawHit={pc:v.pc,no}; qEl.value=M.s+no; hitEl.innerHTML='<button class="qh" type="button" data-law="1">'+esc(M.s)+'§'+no+'</button>'; openLaw(v.pc,no); });
+  panel.querySelectorAll('[data-go],[data-ga]').forEach(b=>b.onclick=()=>{ const no=b.dataset.go||b.dataset.ga; lawView=null; lawHit={pc:v.pc,no}; qEl.value=M.s+no; hitEl.innerHTML='<button class="qh" type="button" data-law="1">'+esc(M.s)+'§'+no+'</button>'; hitPad(); openLaw(v.pc,no); });
   panel.querySelectorAll('.links button').forEach(b=>b.onclick=()=>select(nodes[b.dataset.id]));
   const lr=panel.querySelector('#lr'); if(lr) lr.onclick=()=>{ lawView=null; openLaw(v.pc,v.no); };
   const ld=panel.querySelector('#ldrill'); if(ld) ld.onclick=()=>startSession(lookupCites(v.pc,v.no).qs.map(q=>q.id));
