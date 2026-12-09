@@ -44,5 +44,53 @@ const pre = JSON.parse((sw.match(/const PRECACHE = (\[[^\]]*\]);/) || [, '[]'])[
 const missing = pre.filter(p => !fs.existsSync(path.join(root, p)));
 ok(pre.length > 0 && missing.length === 0, '快取清單 ' + pre.length + ' 檔' + (missing.length ? '，缺：' + missing.join('、') : '都在'));
 
+// 5. 與官方開放資料逐條比對（每週修法查核一起跑；交接470）
+//    node tools/check.cjs --官方            自動下載 ChLaw／ChOrder（法務部全國法規資料庫開放資料，各一個 zip）
+//    node tools/check.cjs --官方 a.json b.zip 用手上的檔
+const oi = process.argv.indexOf('--官方');
+if (oi >= 0) officialCheck(process.argv.slice(oi + 1));
+
+function officialCheck(files) {
+  const { execFileSync } = require('child_process');
+  if (!files.length) files = ['Law', 'Order'].map(k => {
+    const z = path.join(require('os').tmpdir(), 'Ch' + k + '.json.zip');
+    execFileSync('curl', ['-sSfL', '-m', '300', '-o', z, 'https://law.moj.gov.tw/api/Ch/' + k + '/JSON']);
+    return z; });
+  const O = {}; let upd = '';
+  for (const f of files) {
+    const raw = f.endsWith('.zip') ? execFileSync('unzip', ['-p', f, 'Ch*.json'], { maxBuffer: 1 << 30 }).toString('utf8') : fs.readFileSync(f, 'utf8');
+    const j = JSON.parse(raw.replace(/^﻿/, '')); upd = j.UpdateDate || upd;
+    for (const l of j.Laws || j.Orders || []) O[l.LawURL.split('pcode=')[1]] = l;
+  }
+  // 正規化：空白不算；相容字形換一般標點；官方私用區造字對任一字
+  const MAP = { '︰': '：', '‧': '．', '˙': '．', '﹑': '、', '﹙': '（', '﹚': '）', '﹔': '；', '﹐': '，', '﹖': '？', '﹗': '！', 'ㄧ': '一' };
+  const nz = s => String(s || '').replace(/\s+/g, '').replace(/[︰‧˙﹑﹙﹚﹔﹐﹖﹗ㄧ]/g, c => MAP[c]);
+  const same = (a, b) => a === b || (a.length === b.length && /[-]/.test(b) && [...a].every((c, i) => c === b[i] || /[-]/.test(b[i])));
+  const noteNz = s => nz(String(s || '').replace(/(^|\n)\s*\d+\./g, '$1'));
+  const site = {};
+  for (const f of fs.readdirSync(path.join(root, 'six')).filter(f => f.endsWith('.json'))) Object.assign(site, JSON.parse(fs.readFileSync(path.join(root, 'six', f), 'utf8')));
+  window.LAWDATA = {};
+  for (const f of laws) eval( // 本 repo 自己的內建法規檔，與第 1 項讀題庫同法
+fs.readFileSync(path.join(root, 'law', f), 'utf8'));
+  Object.assign(site, window.LAWDATA);
+  const out = []; let arts = 0;
+  for (const [pc, v] of Object.entries(site)) {
+    const l = O[pc];
+    if (!l) { out.push(pc + ' ' + v.n + '：官方開放資料沒有這部'); continue; }
+    if (l.LawAbandonNote) out.push(pc + ' ' + v.n + '：官方已廢止');
+    const d = l.LawModifiedDate.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3');
+    if (v.d !== d) out.push(pc + ' ' + v.n + '：修正日期 本站 ' + v.d + '／官方 ' + d);
+    const oa = l.LawArticles.filter(a => a.ArticleType === 'A').map(a => [a.ArticleNo.replace(/\s/g, '').replace(/^第(.+)條$/, '$1'), a.ArticleContent]);
+    const sa = v.a.map(a => a[0]), ok_ = oa.map(a => a[0]);
+    if (sa.join() !== ok_.join()) out.push(pc + ' ' + v.n + '：條號不同 少 ' + ok_.filter(x => !sa.includes(x)).slice(0, 8).join('、') + '／多 ' + sa.filter(x => !ok_.includes(x)).slice(0, 8).join('、'));
+    const sm = Object.fromEntries(v.a.map(a => [a[0], a[1]]));
+    for (const [no, t] of oa) { arts++; if (no in sm && !same(nz(sm[no]), nz(t))) out.push(pc + ' ' + v.n + ' §' + no + '：條文文字不同'); }
+    const fut = l.LawEffectiveDate > new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
+    if ((v.e !== undefined || fut) && noteNz(v.e) !== noteNz(l.LawEffectiveNote)) out.push(pc + ' ' + v.n + '：施行註記與官方不同' + (v.e === undefined ? '（本站沒有）' : ''));
+  }
+  out.slice(0, 40).forEach(x => console.log('   ' + x)); if (out.length > 40) console.log('   …另 ' + (out.length - 40) + ' 筆');
+  ok(!out.length, '官方開放資料（' + upd + '）逐條比對 ' + Object.keys(site).length + ' 部、' + arts + ' 條，不一致 ' + out.length + ' 筆');
+}
+
 console.log(bad ? '\n總判：紅（' + bad + ' 項），不要推' : '\n總判：綠');
 process.exit(bad ? 1 : 0);
