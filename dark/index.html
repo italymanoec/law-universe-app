@@ -137,6 +137,7 @@ body.uni #bWrong{display:none!important}
 .lawtxt .kuan{margin:0 0 6px 2.1em}
 .lawtxt .mu{margin:0 0 6px 3.4em}
 .lawtxt .mu2{margin:0 0 6px 4.7em}
+.lawtxt .fx{margin:0 0 2px 1.6em;white-space:pre-wrap;overflow-x:auto}
 .lawtxt .del{color:var(--muted)}
 .lmart{border-top:1px solid rgba(95,230,255,.25);padding-top:10px;margin-top:12px}.lmart .lawtxt{margin-top:6px}
 .lmh{background:none;border:0;padding:0;color:#fff;font:inherit;font-size:20px;font-weight:700;cursor:pointer;text-align:left}
@@ -2315,6 +2316,7 @@ hitEl.addEventListener('click',e=>{ const b=e.target.closest('.qh'); if(!b) retu
 qEl.addEventListener('keydown',e=>{ if(e.key==='Enter' && lawMulti){ clearTimeout(lawT); qEl.blur(); openMulti(lawMulti); return; } if(e.key==='Enter' && lawHit){ clearTimeout(lawT); qEl.blur(); openLaw(lawHit.pc,lawHit.no,true); return; } if(e.key==='Enter' && lawOpen){ qEl.blur(); openLaw(lawOpen,LAWM[lawOpen].first,true); return; } if(e.key==='Enter' && !matches.size && lsRes){ qEl.blur(); openLs(); return; } if(e.key==='Enter'){ const qq=qEl.value.trim().replace(/^第|條$/g,''); const rk=o=>o.t.includes(qq)?0:o.a.includes(qq)?1:2;
   const arr=[...matches].sort((a,b)=>(rk(a)-rk(b))||((a.type==='leaf'?0:1)-(b.type==='leaf'?0:1))); if(arr.length){ const i=arr.indexOf(sel); select(arr[(i+1)%arr.length]); } } });
 
+window.LAWDATA=window.LAWDATA||{};   // 交接471：冷啟動先建好，第一個動作就查多條也不會 ReferenceError
 const LAWM={}; LAWMETA.forEach(m=>{ LAWM[m.id]=m; });
 const ALIAS={}; LAWMETA.forEach(m=>{ ALIAS[m.n]=m.id; m.ab.forEach(a=>{ if(!ALIAS[a]) ALIAS[a]=m.id; }); });
 const PEND={}; LAWPEND.forEach(p=>{ (PEND[p.pc]=PEND[p.pc]||[]).push(p); });
@@ -2370,7 +2372,7 @@ function renderMulti(){ const v=lmView; panel.style.setProperty('--gc','#5fe6ff'
   else if(!ready) h+='<p class="pk">條文載入中…</p>';
   else { const L=lmExpand(v.items); h+='<div class="pt">共 '+L.length+' 條'+(L.length>=80?'（最多列 80 條）':'')+'</div><div class="lmlist">';
     L.forEach(([pc,no])=>{ const D=LAWDATA[pc], M=LAWM[pc], i=D._ix[no];
-      h+='<section class="lmart"><button class="lmh" data-lo="'+pc+'|'+no+'">'+esc(M.s)+' 第 '+esc(no)+' 條</button>'+(i===undefined?'<p class="pk">'+esc(M.n)+'查無第 '+esc(no)+' 條。</p>'+pendHtml(pc,no,1):'<div class="pa">'+esc(D.p[D.a[i][2]]||'')+'</div><div class="lawtxt">'+fmtArt(D.a[i][1])+'</div>'+pendHtml(pc,no,1))+'</section>'; });
+      h+='<section class="lmart"><button class="lmh" data-lo="'+pc+'|'+no+'">'+esc(M.s)+' 第 '+esc(no)+' 條</button>'+(i===undefined?'<p class="pk">'+esc(M.n)+'查無第 '+esc(no)+' 條。</p>'+pendHtml(pc,no,1):'<div class="pa">'+esc(D.p[D.a[i][2]]||'')+'</div><div class="lawtxt">'+fmtArt(D.a[i][1],LVFIX[pc+'|'+no])+'</div>'+pendHtml(pc,no,1))+'</section>'; });
     h+='</div>'; }
   h+='<div class="lawsrc">資料來源：全國法規資料庫 law.moj.gov.tw（開放資料 '+esc(S_(PMETA.od)||'')+' 版，逐條核對 '+esc(S_(PMETA.od_checked)||'')+'）。點條號可單條開，看相關考點與題目。</div>';
   panel.innerHTML=h; panel.classList.add('show'); syncHud(); panel.querySelector('.x').onclick=closePanel;
@@ -2480,10 +2482,13 @@ async function openLaw(pc,no,force){ if(force) lawFree=pc; if(!ownLaw(pc)&&lawFr
   if(lawView&&lawView.pc===pc&&lawView.no===no&&mode==='law') renderPanel(); }
 const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','Ⅻ','XIII','XIV','XV','XVI'];
 /* 交接470：「一、」「一　」「1、」「甲、」與官方縮排行（資料前面補全形空白）都是款目，不編項次 */
-function fmtArt(txt){ const ls=txt.split('\n').filter(l=>l.trim()), KUAN=/^[一二三四五六七八九十百]+[、　 ]/, MU=/^[（(][一二三四五六七八九十]+[)）]/, SUB=/^(\d+[、.．]|[（(](\d+|[甲乙丙丁戊己庚辛壬癸])[)）]|[甲乙丙丁戊己庚辛壬癸][、　 ]|\s)/;
+/* 交接471：公式／表格條文照官方 LawAll 頁結構逐行標（N 編號項、P 不編號段、k 款目、T 公式），驗收 交接471/項款官方頁比對.cjs */
+const LVFIX={"A0000001|48":"PP","D0060001|2":"NkkkkN","G0340003|14":"NkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkNNN","G0340003|77":"NkkkN","G0340004|2":"PP","G0340004|64":"NPPPPPN","G0340004|83-2":"NNTTTNN","G0340080|15-1":"NTTTNNN","G0340081|21":"PTTTTT","G0340081|24":"NTTTNT","G0340081|32-1":"NTTN","G0340081|38":"NkkkkkkkkkkkkkNNkkkkkNTTTNN","G0350051|3":"Pkkkkkkkkkkkk","J0030079|9":"NkkkkkkkkkkkkkkkkNN","S0070002|64":"NkkkNkkkkkkN"};
+function fmtArt(txt,ov){ const ls=txt.split('\n').filter(l=>l.trim()), KUAN=/^[一二三四五六七八九十百]+[、　 ]/, MU=/^[（(][一二三四五六七八九十]+[)）]/, SUB=/^(\d+[、.．]|[（(](\d+|[甲乙丙丁戊己庚辛壬癸])[)）]|[甲乙丙丁戊己庚辛壬癸][、　 ]|\s)/;
   let lv=0; const cl=ls.map(l=>KUAN.test(l)?(lv=1):MU.test(l)?(lv=2):SUB.test(l)?Math.min(3,lv+1):(lv=0));
+  if(ov&&ov.length!==ls.length) ov=null; if(ov) ov.split('').forEach((c,i)=>{ cl[i]=c==='T'?4:c==='k'?(cl[i]||1):0; });
   const xi=cl.filter(c=>!c).length; let k=0;
-  return ls.map((l,i)=>cl[i]?'<div class="'+['','kuan','mu','mu2'][cl[i]]+'">'+esc(l.replace(/^　/,''))+'</div>':'<p'+(/^（?刪除）?。?$/.test(l)?' class="del"':'')+'>'+(xi>1?'<b>'+(ROMAN[k++]||'')+'</b>':'')+'<span>'+esc(l)+'</span></p>').join(''); }
+  return ls.map((l,i)=>cl[i]?'<div class="'+['','kuan','mu','mu2','fx'][cl[i]]+'">'+esc(cl[i]===4?l:l.replace(/^　/,''))+'</div>':'<p'+(/^（?刪除）?。?$/.test(l)?' class="del"':'')+'>'+((ov?ov[i]==='N':xi>1)?'<b>'+(ROMAN[k++]||'')+'</b>':'')+'<span>'+esc(l)+'</span></p>').join(''); }
 function pendHtml(pc,no,own){ try{ return pendHtml0(pc,no,own); }catch(e){ return ''; } }
 function pendHtml0(pc,no,own){ const L=PEND[pc]||[]; if(!L.length) return '';
   const mine=L.filter(p=>p.arts.indexOf(no)>=0), other=L.filter(p=>p.arts.indexOf(no)<0);
@@ -2504,7 +2509,7 @@ function renderLaw(){ const v=lawView, M=LAWM[v.pc], D=window.LAWDATA&&LAWDATA[v
       const pd=(PEND[v.pc]||[]).some(p=>p.arts.indexOf(v.no)>=0);
       h+='<div class="pt">'+(pd?'第 '+v.no+' 條（現行法尚無此條）':'查無第 '+v.no+' 條')+'</div><p class="pk">'+esc(M.n)+'的條號是第 '+esc(M.first)+' 條到第 '+esc(M.last)+' 條。'+(near.length?'同號的條文有：':'')+'</p>'+(near.length?'<div class="acts">'+near.map(n=>'<button class="btn" data-go="'+n+'">§'+n+'</button>').join('')+'</div>':'')+(pd?pendHtml(v.pc,v.no):''); }
     else { const a=D.a[i];
-      h+='<div class="pt">第 '+a[0]+' 條</div><div class="pa">'+esc(D.p[a[2]]||'')+'</div><div class="lawtxt">'+fmtArt(a[1])+'</div>'+pendHtml(v.pc,a[0]);
+      h+='<div class="pt">第 '+a[0]+' 條</div><div class="pa">'+esc(D.p[a[2]]||'')+'</div><div class="lawtxt">'+fmtArt(a[1],LVFIX[v.pc+'|'+a[0]])+'</div>'+pendHtml(v.pc,a[0]);
       h+='<div class="lawnav">'+(i>0?'<button class="btn" data-go="'+D.a[i-1][0]+'">‹ 第 '+D.a[i-1][0]+' 條</button>':'')+(i<D.a.length-1?'<button class="btn" data-go="'+D.a[i+1][0]+'">第 '+D.a[i+1][0]+' 條 ›</button>':'')+'</div>';
       const rc=lookupCites(v.pc,a[0]);
       if(rc.nodes.length) h+='<div class="ph">'+esc(S.name)+'星球上引用本條的考點（'+rc.nodes.length+'）</div><ul class="links">'+rc.nodes.map(o=>'<li><button data-id="'+o.id+'"><i style="color:'+o.color+'"></i>'+o.t+'<em>'+o.a+'</em></button></li>').join('')+'</ul>';
