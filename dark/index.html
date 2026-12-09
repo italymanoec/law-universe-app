@@ -2483,7 +2483,7 @@ async function openLaw(pc,no,force){ if(force) lawFree=pc; if(!ownLaw(pc)&&lawFr
 const ROMAN=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ','Ⅸ','Ⅹ','Ⅺ','Ⅻ','XIII','XIV','XV','XVI'];
 /* 交接470：「一、」「一　」「1、」「甲、」與官方縮排行（資料前面補全形空白）都是款目，不編項次 */
 /* 交接471：公式／表格條文照官方 LawAll 頁結構逐行標（N 編號項、P 不編號段、k 款目、T 公式），驗收 交接471/項款官方頁比對.cjs */
-const LVFIX={"A0000001|48":"PP","D0060001|2":"NkkkkN","G0340003|14":"NkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkNNN","G0340003|77":"NkkkN","G0340004|2":"PP","G0340004|64":"NPPPPPN","G0340004|83-2":"NNTTTNN","G0340080|15-1":"NTTTNNN","G0340081|21":"PTTTTT","G0340081|24":"NTTTNT","G0340081|32-1":"NTTN","G0340081|38":"NkkkkkkkkkkkkkNNkkkkkNTTTNN","G0350051|3":"Pkkkkkkkkkkkk","J0030079|9":"NkkkkkkkkkkkkkkkkNN","S0070002|64":"NkkkNkkkkkkN"};
+const LVFIX={"A0000001|48":"PP","D0060001|2":"NkkkkN","G0340003|14":"NkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkNNN","G0340003|77":"NkkkN","G0340004|2":"PP","G0340004|64":"NPPPPPN","G0340004|83-2":"NNTTTNN","G0340080|15-1":"NTTTNNN","G0340081|21":"PTTTTT","G0340081|24":"NTTTNT","G0340081|32-1":"NTTN","G0340081|38":"NkkkkkkkkkkkkkNNkkkkkNTTTNN","G0350051|3":"Pkkkkkkkkkkkk","J0030079|9":"NkkkkkkkkkkkkkkkkNN","S0070002|64":"NkkkNkkkkkkN","D0070012|34":"NkTTTTTTTTTTTTTTTTTTTTkkkkkkkkkkkkkkkkkNN","G0340004|31":"PkTTTTTkTTTTTTTkTTT","G0350051|2":"PPkkkkkkkkkkkk"};
 function fmtArt(txt,ov){ const ls=txt.split('\n').filter(l=>l.trim()), KUAN=/^[一二三四五六七八九十百]+[、　 ]/, MU=/^[（(][一二三四五六七八九十]+[)）]/, SUB=/^(\d+[、.．]|[（(](\d+|[甲乙丙丁戊己庚辛壬癸])[)）]|[甲乙丙丁戊己庚辛壬癸][、　 ]|\s)/;
   let lv=0; const cl=ls.map(l=>KUAN.test(l)?(lv=1):MU.test(l)?(lv=2):SUB.test(l)?Math.min(3,lv+1):(lv=0));
   if(ov&&ov.length!==ls.length) ov=null; if(ov) ov.split('').forEach((c,i)=>{ cl[i]=c==='T'?4:c==='k'?(cl[i]||1):0; });

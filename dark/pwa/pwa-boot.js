@@ -45,7 +45,7 @@
       watch(reg.installing);
       reg.addEventListener('updatefound', function () { watch(reg.installing); });
       navigator.serviceWorker.ready.then(ready);
-    }).catch(function () { status('離線題庫準備失敗，請以 HTTPS 或 localhost 開啟'); });
+    }).catch(function () { status(window.isSecureContext ? '此瀏覽器未開放離線快取（無痕或 App 內瀏覽器），線上查詢照常' : '離線題庫準備失敗，請以 HTTPS 或 localhost 開啟'); });   // 交接471續一：HTTPS 下被擋不再誤報
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (lawuHadCtl || document.getElementById('lawuUpd')) location.reload();
     });
